@@ -1,18 +1,20 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { FuelLog, MaintenanceLog, User, TabType } from './types';
 import { INITIAL_FUEL_LOGS, INITIAL_MAINTENANCE_LOGS } from './data/initialData';
 import { Language } from './lib/translations';
 import { Navbar } from './components/Navbar';
 import { BottomNav } from './components/BottomNav';
-import { DashboardView } from './components/DashboardView';
-import { FuelView } from './components/FuelView';
-import { MaintenanceView } from './components/MaintenanceView';
-import { AuthModal } from './components/AuthModal';
-import { AddFuelModal } from './components/AddFuelModal';
-import { AddMaintenanceModal } from './components/AddMaintenanceModal';
-import { TripCalculatorModal } from './components/TripCalculatorModal';
-import { PwaInstallModal } from './components/PwaInstallModal';
+
+const DashboardView = lazy(() => import('./components/DashboardView').then(module => ({ default: module.DashboardView })));
+const FuelView = lazy(() => import('./components/FuelView').then(module => ({ default: module.FuelView })));
+const MaintenanceView = lazy(() => import('./components/MaintenanceView').then(module => ({ default: module.MaintenanceView })));
+const AuthModal = lazy(() => import('./components/AuthModal').then(module => ({ default: module.AuthModal })));
+const AddFuelModal = lazy(() => import('./components/AddFuelModal').then(module => ({ default: module.AddFuelModal })));
+const AddMaintenanceModal = lazy(() => import('./components/AddMaintenanceModal').then(module => ({ default: module.AddMaintenanceModal })));
+const TripCalculatorModal = lazy(() => import('./components/TripCalculatorModal').then(module => ({ default: module.TripCalculatorModal })));
+const PwaInstallModal = lazy(() => import('./components/PwaInstallModal').then(module => ({ default: module.PwaInstallModal })));
+
 import { CheckCircle2, Sparkles } from 'lucide-react';
 import {
   auth,
@@ -769,78 +771,80 @@ export default function App() {
 
       {/* Main Screen Content */}
       <main className="max-w-4xl mx-auto px-4 pt-6">
-        <AnimatePresence mode="wait">
-          {activeTab === 'dashboard' && (
-            <motion.div
-              key="dashboard"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
-            >
-              <DashboardView
-                fuelLogs={fuelLogs}
-                maintenanceLogs={maintenanceLogs}
-                onChangeTab={(tab) => setActiveTab(tab)}
-                onOpenAddFuel={() => setShowAddFuelModal(true)}
-                onOpenAddMaintenance={() => setShowAddMaintenanceModal(true)}
-                lang={lang}
-                customServiceTarget={customServiceTarget}
-                customCurrentOdometer={customCurrentOdometer}
-                onSaveCustomTarget={handleSaveCustomTarget}
-                onSaveCustomOdometer={handleSaveCustomOdometer}
-              />
-            </motion.div>
-          )}
+        <Suspense fallback={<div className="p-8 text-center text-slate-500">{lang === 'bn' ? 'লোড হচ্ছে...' : 'Loading...'}</div>}>
+          <AnimatePresence mode="wait">
+            {activeTab === 'dashboard' && (
+              <motion.div
+                key="dashboard"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+              >
+                <DashboardView
+                  fuelLogs={fuelLogs}
+                  maintenanceLogs={maintenanceLogs}
+                  onChangeTab={(tab) => setActiveTab(tab)}
+                  onOpenAddFuel={() => setShowAddFuelModal(true)}
+                  onOpenAddMaintenance={() => setShowAddMaintenanceModal(true)}
+                  lang={lang}
+                  customServiceTarget={customServiceTarget}
+                  customCurrentOdometer={customCurrentOdometer}
+                  onSaveCustomTarget={handleSaveCustomTarget}
+                  onSaveCustomOdometer={handleSaveCustomOdometer}
+                />
+              </motion.div>
+            )}
 
-          {activeTab === 'fuel' && (
-            <motion.div
-              key="fuel"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
-            >
-              <FuelView
-                logs={fuelLogs}
-                onOpenAddFuel={() => {
-                  setEditFuelItem(null);
-                  setShowAddFuelModal(true);
-                }}
-                onDeleteLog={handleDeleteFuelLog}
-                onEditLog={(log) => {
-                  setEditFuelItem(log);
-                  setShowAddFuelModal(true);
-                }}
-                lang={lang}
-              />
-            </motion.div>
-          )}
+            {activeTab === 'fuel' && (
+              <motion.div
+                key="fuel"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+              >
+                <FuelView
+                  logs={fuelLogs}
+                  onOpenAddFuel={() => {
+                    setEditFuelItem(null);
+                    setShowAddFuelModal(true);
+                  }}
+                  onDeleteLog={handleDeleteFuelLog}
+                  onEditLog={(log) => {
+                    setEditFuelItem(log);
+                    setShowAddFuelModal(true);
+                  }}
+                  lang={lang}
+                />
+              </motion.div>
+            )}
 
-          {activeTab === 'maintenance' && (
-            <motion.div
-              key="maintenance"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
-            >
-              <MaintenanceView
-                logs={maintenanceLogs}
-                onOpenAddMaintenance={() => {
-                  setEditMaintenanceItem(null);
-                  setShowAddMaintenanceModal(true);
-                }}
-                onDeleteLog={handleDeleteMaintenanceLog}
-                onEditLog={(log) => {
-                  setEditMaintenanceItem(log);
-                  setShowAddMaintenanceModal(true);
-                }}
-                lang={lang}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
+            {activeTab === 'maintenance' && (
+              <motion.div
+                key="maintenance"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.18, ease: 'easeOut' }}
+              >
+                <MaintenanceView
+                  logs={maintenanceLogs}
+                  onOpenAddMaintenance={() => {
+                    setEditMaintenanceItem(null);
+                    setShowAddMaintenanceModal(true);
+                  }}
+                  onDeleteLog={handleDeleteMaintenanceLog}
+                  onEditLog={(log) => {
+                    setEditMaintenanceItem(log);
+                    setShowAddMaintenanceModal(true);
+                  }}
+                  lang={lang}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </Suspense>
       </main>
 
       {/* Bottom Tab Bar Navigation */}
@@ -854,53 +858,65 @@ export default function App() {
       />
 
       {/* Modals */}
-      <AuthModal
-        isOpen={showAuthModal}
-        onClose={() => { if (user) setShowAuthModal(false); }}
-        onAuthenticate={handleAuthenticate}
-        lang={lang}
-        canClose={!!user}
-      />
+      <Suspense fallback={null}>
+        {showAuthModal && (
+          <AuthModal
+            isOpen={showAuthModal}
+            onClose={() => { if (user) setShowAuthModal(false); }}
+            onAuthenticate={handleAuthenticate}
+            lang={lang}
+            canClose={!!user}
+          />
+        )}
 
-      <AddFuelModal
-        isOpen={showAddFuelModal}
-        onClose={() => {
-          setShowAddFuelModal(false);
-          setEditFuelItem(null);
-        }}
-        onAddLog={handleAddFuelLog}
-        onEditLog={handleEditFuelLog}
-        editItem={editFuelItem}
-        latestOdometer={latestOdometer}
-        lang={lang}
-      />
+        {showAddFuelModal && (
+          <AddFuelModal
+            isOpen={showAddFuelModal}
+            onClose={() => {
+              setShowAddFuelModal(false);
+              setEditFuelItem(null);
+            }}
+            onAddLog={handleAddFuelLog}
+            onEditLog={handleEditFuelLog}
+            editItem={editFuelItem}
+            latestOdometer={latestOdometer}
+            lang={lang}
+          />
+        )}
 
-      <AddMaintenanceModal
-        isOpen={showAddMaintenanceModal}
-        onClose={() => {
-          setShowAddMaintenanceModal(false);
-          setEditMaintenanceItem(null);
-        }}
-        onAddLog={handleAddMaintenanceLog}
-        onEditLog={handleEditMaintenanceLog}
-        editItem={editMaintenanceItem}
-        latestOdometer={latestOdometer}
-        lang={lang}
-      />
+        {showAddMaintenanceModal && (
+          <AddMaintenanceModal
+            isOpen={showAddMaintenanceModal}
+            onClose={() => {
+              setShowAddMaintenanceModal(false);
+              setEditMaintenanceItem(null);
+            }}
+            onAddLog={handleAddMaintenanceLog}
+            onEditLog={handleEditMaintenanceLog}
+            editItem={editMaintenanceItem}
+            latestOdometer={latestOdometer}
+            lang={lang}
+          />
+        )}
 
-      <TripCalculatorModal
-        isOpen={showTripCalculatorModal}
-        onClose={() => setShowTripCalculatorModal(false)}
-        onSaveTripToFuelLogs={handleAddFuelLog}
-        lang={lang}
-      />
+        {showTripCalculatorModal && (
+          <TripCalculatorModal
+            isOpen={showTripCalculatorModal}
+            onClose={() => setShowTripCalculatorModal(false)}
+            onSaveTripToFuelLogs={handleAddFuelLog}
+            lang={lang}
+          />
+        )}
 
-      <PwaInstallModal
-        isOpen={showInstallGuideModal}
-        onClose={() => setShowInstallGuideModal(false)}
-        onTriggerInstall={handleInstallPwa}
-        hasNativePrompt={!!deferredPrompt}
-      />
+        {showInstallGuideModal && (
+          <PwaInstallModal
+            isOpen={showInstallGuideModal}
+            onClose={() => setShowInstallGuideModal(false)}
+            onTriggerInstall={handleInstallPwa}
+            hasNativePrompt={!!deferredPrompt}
+          />
+        )}
+      </Suspense>
 
     </div>
   );
