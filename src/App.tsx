@@ -1,20 +1,20 @@
-import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { FuelLog, MaintenanceLog, User, TabType } from './types';
-import { INITIAL_FUEL_LOGS, INITIAL_MAINTENANCE_LOGS } from './data/initialData';
+import { FuelLog, MaintenanceLog, PartSchedule, User, TabType } from './types';
+import { INITIAL_FUEL_LOGS, INITIAL_MAINTENANCE_LOGS, INITIAL_PART_SCHEDULES, PART_PRESETS } from './data/initialData';
 import { Language } from './lib/translations';
 import { Navbar } from './components/Navbar';
 import { BottomNav } from './components/BottomNav';
-
-const DashboardView = lazy(() => import('./components/DashboardView').then(module => ({ default: module.DashboardView })));
-const FuelView = lazy(() => import('./components/FuelView').then(module => ({ default: module.FuelView })));
-const MaintenanceView = lazy(() => import('./components/MaintenanceView').then(module => ({ default: module.MaintenanceView })));
-const AuthModal = lazy(() => import('./components/AuthModal').then(module => ({ default: module.AuthModal })));
-const AddFuelModal = lazy(() => import('./components/AddFuelModal').then(module => ({ default: module.AddFuelModal })));
-const AddMaintenanceModal = lazy(() => import('./components/AddMaintenanceModal').then(module => ({ default: module.AddMaintenanceModal })));
-const TripCalculatorModal = lazy(() => import('./components/TripCalculatorModal').then(module => ({ default: module.TripCalculatorModal })));
-const PwaInstallModal = lazy(() => import('./components/PwaInstallModal').then(module => ({ default: module.PwaInstallModal })));
-
+import { DashboardView } from './components/DashboardView';
+import { FuelView } from './components/FuelView';
+import { MaintenanceView } from './components/MaintenanceView';
+import { AuthModal } from './components/AuthModal';
+import { AddFuelModal } from './components/AddFuelModal';
+import { AddMaintenanceModal } from './components/AddMaintenanceModal';
+import { AddPartScheduleModal } from './components/AddPartScheduleModal';
+import { RecordPartChangeModal } from './components/RecordPartChangeModal';
+import { TripCalculatorModal } from './components/TripCalculatorModal';
+import { PwaInstallModal } from './components/PwaInstallModal';
 import { CheckCircle2, Sparkles } from 'lucide-react';
 import {
   auth,
@@ -88,6 +88,8 @@ export default function App() {
   // Edit states
   const [editFuelItem, setEditFuelItem] = useState<FuelLog | null>(null);
   const [editMaintenanceItem, setEditMaintenanceItem] = useState<MaintenanceLog | null>(null);
+  const [editPartScheduleItem, setEditPartScheduleItem] = useState<PartSchedule | null>(null);
+  const [recordChangeItem, setRecordChangeItem] = useState<PartSchedule | null>(null);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -178,12 +180,29 @@ export default function App() {
     return INITIAL_MAINTENANCE_LOGS;
   });
 
+  // 5. Part Change Schedules State
+  const [partSchedules, setPartSchedules] = useState<PartSchedule[]>(() => {
+    const saved = localStorage.getItem('fuelflow_part_schedules');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      } catch {
+        // Fallback
+      }
+    }
+    return INITIAL_PART_SCHEDULES;
+  });
+
   // Keep refs to current state to prevent stale closure during Firestore callbacks
   const fuelLogsRef = useRef(fuelLogs);
   useEffect(() => { fuelLogsRef.current = fuelLogs; }, [fuelLogs]);
 
   const maintenanceLogsRef = useRef(maintenanceLogs);
   useEffect(() => { maintenanceLogsRef.current = maintenanceLogs; }, [maintenanceLogs]);
+
+  const partSchedulesRef = useRef(partSchedules);
+  useEffect(() => { partSchedulesRef.current = partSchedules; }, [partSchedules]);
 
   // Custom Service Target & Odometer Settings (Synced Online)
   const [customServiceTarget, setCustomServiceTarget] = useState<number | null>(() => {
@@ -198,10 +217,15 @@ export default function App() {
   // Track initial cloud seed per user UID
   const seededFuelUidRef = useRef<Set<string>>(new Set());
   const seededMaintUidRef = useRef<Set<string>>(new Set());
+  const seededPartUidRef = useRef<Set<string>>(new Set());
 
   // Real-time Firestore Sync for Fuel Logs, Maintenance Logs & Settings
   useEffect(() => {
-    const targetUid = user?.uid || 'guest_driver';
+    const targetUid = user?.uid || auth.currentUser?.uid;
+    if (!targetUid) {
+      setSyncStatus('synced');
+      return;
+    }
     setSyncStatus('syncing');
 
     // 1. Fuel Logs Query
@@ -286,7 +310,44 @@ export default function App() {
       }
     );
 
-    // 3. User Settings Query (Target KM & Current Odometer)
+    // 3. Part Schedules Query
+    const partQuery = query(
+      collection(db, 'partSchedules'),
+      where('userId', '==', targetUid)
+    );
+
+    const unsubParts = onSnapshot(
+      partQuery,
+      (snapshot) => {
+        setSyncStatus('synced');
+        const cloudDocs: PartSchedule[] = snapshot.docs.map(
+          (d) => ({ id: d.id, ...d.data() } as PartSchedule)
+        );
+
+        if (snapshot.empty && !seededPartUidRef.current.has(targetUid)) {
+          seededPartUidRef.current.add(targetUid);
+          const initialSchedules = partSchedulesRef.current;
+          if (initialSchedules.length > 0) {
+            initialSchedules.forEach((localDoc) => {
+              const payload = sanitizeForFirestore({
+                ...localDoc,
+                userId: targetUid,
+                updatedAt: serverTimestamp()
+              });
+              setDoc(doc(db, 'partSchedules', localDoc.id), payload).catch(() => {});
+            });
+          }
+        } else {
+          seededPartUidRef.current.add(targetUid);
+          setPartSchedules(cloudDocs);
+        }
+      },
+      (err) => {
+        console.warn('Part schedules snapshot note:', err);
+      }
+    );
+
+    // 4. User Settings Query (Target KM & Current Odometer)
     const settingsDocRef = doc(db, 'userSettings', targetUid);
     const unsubSettings = onSnapshot(
       settingsDocRef,
@@ -313,6 +374,7 @@ export default function App() {
     return () => {
       unsubFuel();
       unsubMaint();
+      unsubParts();
       unsubSettings();
     };
   }, [user?.uid]);
@@ -325,6 +387,10 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('fuelflow_maintenance_logs', JSON.stringify(maintenanceLogs));
   }, [maintenanceLogs]);
+
+  useEffect(() => {
+    localStorage.setItem('fuelflow_part_schedules', JSON.stringify(partSchedules));
+  }, [partSchedules]);
 
   // User Authenticate & Guest-to-User Log Migration
   const handleAuthenticate = async (newUser: User) => {
@@ -348,6 +414,13 @@ export default function App() {
         await setDoc(doc(db, 'maintenanceLogs', log.id), payload);
       }
 
+      const updatedParts = partSchedules.map((part) => ({ ...part, userId: newUser.uid }));
+      setPartSchedules(updatedParts);
+      for (const part of updatedParts) {
+        const payload = sanitizeForFirestore({ ...part, updatedAt: serverTimestamp() });
+        await setDoc(doc(db, 'partSchedules', part.id), payload);
+      }
+
       setSyncStatus('synced');
       showToast(lang === 'bn' ? 'আপনার সমস্ত ডেটা অনলাইনে নতুন অ্যাকাউন্টে সিঙ্ক হয়েছে!' : 'All your logs are now synced online to your new account!');
     } catch (err) {
@@ -368,10 +441,12 @@ export default function App() {
     // Clear local data on sign out so next user gets a fresh slate
     setFuelLogs([]);
     setMaintenanceLogs([]);
+    setPartSchedules([]);
     setCustomServiceTarget(null);
     setCustomCurrentOdometer(null);
     localStorage.removeItem('fuelflow_fuel_logs');
     localStorage.removeItem('fuelflow_maintenance_logs');
+    localStorage.removeItem('fuelflow_part_schedules');
     localStorage.removeItem('fuelflow_next_service_target');
     localStorage.removeItem('fuelflow_current_odometer');
   };
@@ -471,20 +546,25 @@ export default function App() {
     setFuelLogs((prev) => prev.filter((log) => log.id !== id));
     setSyncStatus('syncing');
 
-    try {
-      await deleteDoc(doc(db, 'fuelLogs', id));
+    const authUid = auth.currentUser?.uid || user?.uid;
+    if (authUid) {
+      try {
+        await deleteDoc(doc(db, 'fuelLogs', id));
+        setSyncStatus('synced');
+      } catch (err) {
+        console.warn('Firestore delete fuel log note:', err);
+        setSyncStatus('synced');
+      }
+    } else {
       setSyncStatus('synced');
-      showToast(lang === 'bn' ? 'ফুয়েল লগ মুছে ফেলা হয়েছে' : 'Fuel log deleted online');
-    } catch (err) {
-      console.error('Firestore delete fuel log error:', err);
-      setSyncStatus('error');
     }
+    showToast(lang === 'bn' ? 'ফুয়েল লগ মুছে ফেলা হয়েছে' : 'Fuel log deleted');
   };
 
   // Handlers for Add Maintenance Log
   const handleAddMaintenanceLog = async (newLogData: Omit<MaintenanceLog, 'id'>) => {
     const id = `maint-${Date.now()}`;
-    const targetUid = user?.uid || 'guest_driver';
+    const targetUid = auth.currentUser?.uid || user?.uid || 'guest_driver';
     const newLog: MaintenanceLog = {
       ...newLogData,
       id,
@@ -494,18 +574,23 @@ export default function App() {
     setMaintenanceLogs((prev) => [newLog, ...prev]);
     setSyncStatus('syncing');
 
-    try {
-      const payload = sanitizeForFirestore({
-        ...newLog,
-        createdAt: serverTimestamp()
-      });
-      await setDoc(doc(db, 'maintenanceLogs', id), payload);
+    if (auth.currentUser?.uid) {
+      try {
+        const payload = sanitizeForFirestore({
+          ...newLog,
+          userId: auth.currentUser.uid,
+          createdAt: serverTimestamp()
+        });
+        await setDoc(doc(db, 'maintenanceLogs', id), payload);
+        setSyncStatus('synced');
+      } catch (err) {
+        console.warn('Firestore save maintenance log note:', err);
+        setSyncStatus('synced');
+      }
+    } else {
       setSyncStatus('synced');
-      showToast(lang === 'bn' ? 'সার্ভিস লগ অনলাইনে সেভ হয়েছে!' : 'Service log saved to Cloud!');
-    } catch (err) {
-      console.error('Firestore save maintenance log error:', err);
-      setSyncStatus('error');
     }
+    showToast(lang === 'bn' ? 'সার্ভিস লগ সেভ হয়েছে!' : 'Service log saved!');
   };
 
   const handleEditMaintenanceLog = async (updatedLog: MaintenanceLog) => {
@@ -513,32 +598,221 @@ export default function App() {
     setSyncStatus('syncing');
     setEditMaintenanceItem(null);
 
-    try {
-      const payload = sanitizeForFirestore({
-        ...updatedLog,
-        updatedAt: serverTimestamp()
-      });
-      await setDoc(doc(db, 'maintenanceLogs', updatedLog.id), payload, { merge: true });
+    if (auth.currentUser?.uid) {
+      try {
+        const payload = sanitizeForFirestore({
+          ...updatedLog,
+          userId: auth.currentUser.uid,
+          updatedAt: serverTimestamp()
+        });
+        await setDoc(doc(db, 'maintenanceLogs', updatedLog.id), payload, { merge: true });
+        setSyncStatus('synced');
+      } catch (err) {
+        console.warn('Firestore update maintenance log note:', err);
+        setSyncStatus('synced');
+      }
+    } else {
       setSyncStatus('synced');
-      showToast(lang === 'bn' ? 'সার্ভিস লগ অনলাইনে আপডেট হয়েছে!' : 'Service log updated in Cloud!');
-    } catch (err) {
-      console.error('Firestore update maintenance log error:', err);
-      setSyncStatus('error');
     }
+    showToast(lang === 'bn' ? 'সার্ভিস লগ আপডেট হয়েছে!' : 'Service log updated!');
   };
 
   const handleDeleteMaintenanceLog = async (id: string) => {
     setMaintenanceLogs((prev) => prev.filter((log) => log.id !== id));
     setSyncStatus('syncing');
 
-    try {
-      await deleteDoc(doc(db, 'maintenanceLogs', id));
+    if (auth.currentUser?.uid || user?.uid) {
+      try {
+        await deleteDoc(doc(db, 'maintenanceLogs', id));
+        setSyncStatus('synced');
+      } catch (err) {
+        console.warn('Firestore delete maintenance log note:', err);
+        setSyncStatus('synced');
+      }
+    } else {
       setSyncStatus('synced');
-      showToast(lang === 'bn' ? 'সার্ভিস লগ মুছে ফেলা হয়েছে' : 'Service log deleted online');
-    } catch (err) {
-      console.error('Firestore delete maintenance log error:', err);
-      setSyncStatus('error');
     }
+    showToast(lang === 'bn' ? 'সার্ভিস লগ মুছে ফেলা হয়েছে' : 'Service log deleted');
+  };
+
+  // Handlers for Part Change Schedules
+  const handleAddPartSchedule = async (scheduleData: Omit<PartSchedule, 'id'>) => {
+    const authUid = auth.currentUser?.uid || user?.uid;
+    const targetUid = authUid || 'guest_driver';
+    const newSchedule: PartSchedule = {
+      ...scheduleData,
+      id: `ps_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      userId: targetUid
+    };
+
+    setPartSchedules((prev) => [newSchedule, ...prev]);
+    setSyncStatus('syncing');
+
+    if (authUid) {
+      try {
+        const payload = sanitizeForFirestore({
+          ...newSchedule,
+          userId: authUid,
+          updatedAt: serverTimestamp()
+        });
+        await setDoc(doc(db, 'partSchedules', newSchedule.id), payload);
+        setSyncStatus('synced');
+      } catch (err) {
+        console.warn('Firestore add part schedule note:', err);
+        setSyncStatus('synced');
+      }
+    } else {
+      setSyncStatus('synced');
+    }
+    showToast(lang === 'bn' ? 'নতুন পার্টস পরিবর্তন শিডিউল যুক্ত হয়েছে!' : 'Part change schedule saved!');
+  };
+
+  const handleEditPartSchedule = async (updated: PartSchedule) => {
+    setPartSchedules((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+    setSyncStatus('syncing');
+    setEditPartScheduleItem(null);
+
+    const authUid = auth.currentUser?.uid || user?.uid;
+    if (authUid) {
+      try {
+        const payload = sanitizeForFirestore({
+          ...updated,
+          userId: authUid,
+          updatedAt: serverTimestamp()
+        });
+        await setDoc(doc(db, 'partSchedules', updated.id), payload, { merge: true });
+        setSyncStatus('synced');
+      } catch (err) {
+        console.warn('Firestore edit part schedule note:', err);
+        setSyncStatus('synced');
+      }
+    } else {
+      setSyncStatus('synced');
+    }
+    showToast(lang === 'bn' ? 'পার্ট শিডিউল আপডেট করা হয়েছে!' : 'Part schedule updated!');
+  };
+
+  const handleDeletePartSchedule = async (id: string) => {
+    setPartSchedules((prev) => prev.filter((s) => s.id !== id));
+    setSyncStatus('syncing');
+
+    const authUid = auth.currentUser?.uid || user?.uid;
+    if (authUid) {
+      try {
+        await deleteDoc(doc(db, 'partSchedules', id));
+        setSyncStatus('synced');
+      } catch (err) {
+        console.warn('Firestore delete part schedule note:', err);
+        setSyncStatus('synced');
+      }
+    } else {
+      setSyncStatus('synced');
+    }
+    showToast(lang === 'bn' ? 'পার্ট শিডিউল মুছে ফেলা হয়েছে' : 'Part schedule removed');
+  };
+
+  const handleRecordPartChange = async (
+    partId: string,
+    newKm: number,
+    newDate: string,
+    cost?: number,
+    notes?: string,
+    createServiceLog: boolean = true
+  ) => {
+    const part = partSchedules.find((s) => s.id === partId);
+    if (!part) return;
+
+    const updatedPart: PartSchedule = {
+      ...part,
+      lastChangedKm: newKm,
+      lastChangedDate: newDate
+    };
+
+    setPartSchedules((prev) => prev.map((s) => (s.id === partId ? updatedPart : s)));
+    setSyncStatus('syncing');
+
+    const authUid = auth.currentUser?.uid || user?.uid;
+    if (authUid) {
+      try {
+        const payload = sanitizeForFirestore({
+          ...updatedPart,
+          userId: authUid,
+          updatedAt: serverTimestamp()
+        });
+        await setDoc(doc(db, 'partSchedules', partId), payload, { merge: true });
+      } catch (err) {
+        console.warn('Record part change Firestore note:', err);
+      }
+    }
+
+    // Automatically create a maintenance history log if user opted in
+    if (createServiceLog) {
+      await handleAddMaintenanceLog({
+        serviceTitle: `${part.partName} Replacement`,
+        category: part.category === 'Fluids' ? 'Engine Oil' : part.category === 'Brakes' ? 'Brake Service' : part.category === 'Tires & Wheels' ? 'Tires' : 'General Service',
+        odometerKm: newKm,
+        totalCost: cost || 0,
+        date: newDate,
+        notes: notes || `Replaced ${part.partName} as per ${part.intervalKm.toLocaleString()} KM replacement schedule.`
+      });
+    }
+
+    // Update current odometer if the replacement odometer is higher
+    if (newKm > (customCurrentOdometer || 0)) {
+      await handleSaveCustomOdometer(newKm);
+    }
+
+    setSyncStatus('synced');
+    showToast(lang === 'bn' ? 'পার্টস পরিবর্তন সফলভাবে রেকর্ড করা হয়েছে!' : 'Part replacement recorded successfully!');
+  };
+
+  const handleAddStandardPresets = async () => {
+    const authUid = auth.currentUser?.uid || user?.uid;
+    const targetUid = authUid || 'guest_driver';
+    const existingNames = new Set(partSchedules.map((s) => s.partName.toLowerCase()));
+
+    const toAdd = PART_PRESETS.filter((p) => !existingNames.has(p.partName.toLowerCase()));
+    if (toAdd.length === 0) {
+      showToast(lang === 'bn' ? 'সকল স্ট্যান্ডার্ড পার্টস শিডিউল ইতিমধ্যেই যুক্ত আছে।' : 'All standard part presets already exist.');
+      return;
+    }
+
+    const currentKm = customCurrentOdometer !== null ? customCurrentOdometer : latestOdometer;
+    const newSchedules: PartSchedule[] = toAdd.map((preset, index) => ({
+      id: `ps_${Date.now()}_${index}`,
+      userId: targetUid,
+      partName: preset.partName,
+      category: preset.category,
+      intervalKm: preset.defaultIntervalKm,
+      intervalMonths: preset.defaultIntervalMonths,
+      lastChangedKm: Math.max(0, currentKm - Math.floor(preset.defaultIntervalKm * 0.4)),
+      lastChangedDate: new Date().toISOString().split('T')[0],
+      recommendedBrand: preset.recommendedBrand,
+      notes: preset.notes
+    }));
+
+    setPartSchedules((prev) => [...prev, ...newSchedules]);
+    setSyncStatus('syncing');
+
+    if (authUid) {
+      try {
+        for (const s of newSchedules) {
+          const payload = sanitizeForFirestore({
+            ...s,
+            userId: authUid,
+            updatedAt: serverTimestamp()
+          });
+          await setDoc(doc(db, 'partSchedules', s.id), payload);
+        }
+        setSyncStatus('synced');
+      } catch (err) {
+        console.warn('Sync standard presets note:', err);
+        setSyncStatus('synced');
+      }
+    } else {
+      setSyncStatus('synced');
+    }
+    showToast(lang === 'bn' ? 'স্ট্যান্ডার্ড বাইক পার্টস শিডিউল যুক্ত হয়েছে!' : 'Standard bike presets added!');
   };
 
   // Force Manual Re-sync Button Handler
@@ -549,28 +823,33 @@ export default function App() {
       // 1. FETCH & RESTORE FROM CLOUD FIRST
       const fuelQuery = query(collection(db, 'fuelLogs'), where('userId', '==', targetUid));
       const maintQuery = query(collection(db, 'maintenanceLogs'), where('userId', '==', targetUid));
+      const partQuery = query(collection(db, 'partSchedules'), where('userId', '==', targetUid));
       
-      let fuelSnap, maintSnap;
+      let fuelSnap, maintSnap, partSnap;
       try {
-        [fuelSnap, maintSnap] = await Promise.all([
+        [fuelSnap, maintSnap, partSnap] = await Promise.all([
           getDocsFromServer(fuelQuery),
-          getDocsFromServer(maintQuery)
+          getDocsFromServer(maintQuery),
+          getDocsFromServer(partQuery)
         ]);
       } catch {
-        [fuelSnap, maintSnap] = await Promise.all([
+        [fuelSnap, maintSnap, partSnap] = await Promise.all([
           getDocs(fuelQuery),
-          getDocs(maintQuery)
+          getDocs(maintQuery),
+          getDocs(partQuery)
         ]);
       }
       
       const cloudFuelDocs = fuelSnap.docs.map(d => ({ id: d.id, ...d.data() } as FuelLog));
       const cloudMaintDocs = maintSnap.docs.map(d => ({ id: d.id, ...d.data() } as MaintenanceLog));
+      const cloudPartDocs = partSnap.docs.map(d => ({ id: d.id, ...d.data() } as PartSchedule));
       
       cloudFuelDocs.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
       cloudMaintDocs.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
       setFuelLogs(cloudFuelDocs);
       setMaintenanceLogs(cloudMaintDocs);
+      setPartSchedules(cloudPartDocs);
 
       // Also fetch settings
       try {
@@ -604,21 +883,25 @@ export default function App() {
   // Calculate highest odometer for smart defaulting in modals
   const highestOdometerFromFuel = fuelLogs.reduce((max, log) => Math.max(max, log.odometerKm || 0), 0);
   const highestOdometerFromMaint = maintenanceLogs.reduce((max, log) => Math.max(max, log.odometerKm || 0), 0);
-  const latestOdometer = Math.max(highestOdometerFromFuel, highestOdometerFromMaint, 0);
+  const highestOdometerFromParts = partSchedules.reduce((max, part) => Math.max(max, part.lastChangedKm || 0), 0);
+  const latestOdometer = Math.max(highestOdometerFromFuel, highestOdometerFromMaint, highestOdometerFromParts, 0);
+  const effectiveCurrentOdometer = customCurrentOdometer !== null ? customCurrentOdometer : latestOdometer;
+
+  // Calculate parts needing attention (due soon <= 350 km or overdue)
+  const partAttentionCount = partSchedules.filter((p) => {
+    const kmLeft = (p.lastChangedKm + p.intervalKm) - effectiveCurrentOdometer;
+    return kmLeft <= 350;
+  }).length;
 
   // 5. Active Tab State
   const [activeTab, setActiveTab] = useState<TabType>('dashboard');
 
   // 6. Modals State
   const [showAuthModal, setShowAuthModal] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (!user) {
-      setShowAuthModal(true);
-    }
-  }, [user]);
   const [showAddFuelModal, setShowAddFuelModal] = useState<boolean>(false);
   const [showAddMaintenanceModal, setShowAddMaintenanceModal] = useState<boolean>(false);
+  const [showAddPartScheduleModal, setShowAddPartScheduleModal] = useState<boolean>(false);
+  const [showRecordPartChangeModal, setShowRecordPartChangeModal] = useState<boolean>(false);
   const [showTripCalculatorModal, setShowTripCalculatorModal] = useState<boolean>(false);
 
   // PWA Install Prompt & Network Status State
@@ -771,80 +1054,103 @@ export default function App() {
 
       {/* Main Screen Content */}
       <main className="max-w-4xl mx-auto px-4 pt-6">
-        <Suspense fallback={<div className="p-8 text-center text-slate-500">{lang === 'bn' ? 'লোড হচ্ছে...' : 'Loading...'}</div>}>
-          <AnimatePresence mode="wait">
-            {activeTab === 'dashboard' && (
-              <motion.div
-                key="dashboard"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
-              >
-                <DashboardView
-                  fuelLogs={fuelLogs}
-                  maintenanceLogs={maintenanceLogs}
-                  onChangeTab={(tab) => setActiveTab(tab)}
-                  onOpenAddFuel={() => setShowAddFuelModal(true)}
-                  onOpenAddMaintenance={() => setShowAddMaintenanceModal(true)}
-                  lang={lang}
-                  customServiceTarget={customServiceTarget}
-                  customCurrentOdometer={customCurrentOdometer}
-                  onSaveCustomTarget={handleSaveCustomTarget}
-                  onSaveCustomOdometer={handleSaveCustomOdometer}
-                />
-              </motion.div>
-            )}
+        <AnimatePresence mode="wait">
+          {activeTab === 'dashboard' && (
+            <motion.div
+              key="dashboard"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+            >
+              <DashboardView
+                fuelLogs={fuelLogs}
+                maintenanceLogs={maintenanceLogs}
+                partSchedules={partSchedules}
+                onChangeTab={(tab) => setActiveTab(tab)}
+                onOpenAddFuel={() => setShowAddFuelModal(true)}
+                onOpenAddMaintenance={() => setShowAddMaintenanceModal(true)}
+                onOpenAddPartSchedule={() => {
+                  setEditPartScheduleItem(null);
+                  setShowAddPartScheduleModal(true);
+                }}
+                onOpenRecordChange={(part) => {
+                  setRecordChangeItem(part);
+                  setShowRecordPartChangeModal(true);
+                }}
+                lang={lang}
+                customServiceTarget={customServiceTarget}
+                customCurrentOdometer={customCurrentOdometer}
+                onSaveCustomTarget={handleSaveCustomTarget}
+                onSaveCustomOdometer={handleSaveCustomOdometer}
+              />
+            </motion.div>
+          )}
 
-            {activeTab === 'fuel' && (
-              <motion.div
-                key="fuel"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
-              >
-                <FuelView
-                  logs={fuelLogs}
-                  onOpenAddFuel={() => {
-                    setEditFuelItem(null);
-                    setShowAddFuelModal(true);
-                  }}
-                  onDeleteLog={handleDeleteFuelLog}
-                  onEditLog={(log) => {
-                    setEditFuelItem(log);
-                    setShowAddFuelModal(true);
-                  }}
-                  lang={lang}
-                />
-              </motion.div>
-            )}
+          {activeTab === 'fuel' && (
+            <motion.div
+              key="fuel"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+            >
+              <FuelView
+                logs={fuelLogs}
+                onOpenAddFuel={() => {
+                  setEditFuelItem(null);
+                  setShowAddFuelModal(true);
+                }}
+                onDeleteLog={handleDeleteFuelLog}
+                onEditLog={(log) => {
+                  setEditFuelItem(log);
+                  setShowAddFuelModal(true);
+                }}
+                lang={lang}
+              />
+            </motion.div>
+          )}
 
-            {activeTab === 'maintenance' && (
-              <motion.div
-                key="maintenance"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
-              >
-                <MaintenanceView
-                  logs={maintenanceLogs}
-                  onOpenAddMaintenance={() => {
-                    setEditMaintenanceItem(null);
-                    setShowAddMaintenanceModal(true);
-                  }}
-                  onDeleteLog={handleDeleteMaintenanceLog}
-                  onEditLog={(log) => {
-                    setEditMaintenanceItem(log);
-                    setShowAddMaintenanceModal(true);
-                  }}
-                  lang={lang}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </Suspense>
+          {activeTab === 'maintenance' && (
+            <motion.div
+              key="maintenance"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.18, ease: 'easeOut' }}
+            >
+              <MaintenanceView
+                logs={maintenanceLogs}
+                onOpenAddMaintenance={() => {
+                  setEditMaintenanceItem(null);
+                  setShowAddMaintenanceModal(true);
+                }}
+                onDeleteLog={handleDeleteMaintenanceLog}
+                onEditLog={(log) => {
+                  setEditMaintenanceItem(log);
+                  setShowAddMaintenanceModal(true);
+                }}
+                partSchedules={partSchedules}
+                currentOdometer={effectiveCurrentOdometer}
+                onOpenAddSchedule={() => {
+                  setEditPartScheduleItem(null);
+                  setShowAddPartScheduleModal(true);
+                }}
+                onOpenEditSchedule={(part) => {
+                  setEditPartScheduleItem(part);
+                  setShowAddPartScheduleModal(true);
+                }}
+                onOpenRecordChange={(part) => {
+                  setRecordChangeItem(part);
+                  setShowRecordPartChangeModal(true);
+                }}
+                onDeleteSchedule={handleDeletePartSchedule}
+                onAddStandardPresets={handleAddStandardPresets}
+                lang={lang}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </main>
 
       {/* Bottom Tab Bar Navigation */}
@@ -854,69 +1160,83 @@ export default function App() {
         onOpenTripCalculator={() => setShowTripCalculatorModal(true)}
         fuelCount={fuelLogs.length}
         maintenanceCount={maintenanceLogs.length}
+        partAttentionCount={partAttentionCount}
         lang={lang}
       />
 
       {/* Modals */}
-      <Suspense fallback={null}>
-        {showAuthModal && (
-          <AuthModal
-            isOpen={showAuthModal}
-            onClose={() => { if (user) setShowAuthModal(false); }}
-            onAuthenticate={handleAuthenticate}
-            lang={lang}
-            canClose={!!user}
-          />
-        )}
+      <AuthModal
+        isOpen={showAuthModal}
+        onClose={() => { if (user) setShowAuthModal(false); }}
+        onAuthenticate={handleAuthenticate}
+        lang={lang}
+        canClose={!!user}
+      />
 
-        {showAddFuelModal && (
-          <AddFuelModal
-            isOpen={showAddFuelModal}
-            onClose={() => {
-              setShowAddFuelModal(false);
-              setEditFuelItem(null);
-            }}
-            onAddLog={handleAddFuelLog}
-            onEditLog={handleEditFuelLog}
-            editItem={editFuelItem}
-            latestOdometer={latestOdometer}
-            lang={lang}
-          />
-        )}
+      <AddFuelModal
+        isOpen={showAddFuelModal}
+        onClose={() => {
+          setShowAddFuelModal(false);
+          setEditFuelItem(null);
+        }}
+        onAddLog={handleAddFuelLog}
+        onEditLog={handleEditFuelLog}
+        editItem={editFuelItem}
+        latestOdometer={latestOdometer}
+        lang={lang}
+      />
 
-        {showAddMaintenanceModal && (
-          <AddMaintenanceModal
-            isOpen={showAddMaintenanceModal}
-            onClose={() => {
-              setShowAddMaintenanceModal(false);
-              setEditMaintenanceItem(null);
-            }}
-            onAddLog={handleAddMaintenanceLog}
-            onEditLog={handleEditMaintenanceLog}
-            editItem={editMaintenanceItem}
-            latestOdometer={latestOdometer}
-            lang={lang}
-          />
-        )}
+      <AddMaintenanceModal
+        isOpen={showAddMaintenanceModal}
+        onClose={() => {
+          setShowAddMaintenanceModal(false);
+          setEditMaintenanceItem(null);
+        }}
+        onAddLog={handleAddMaintenanceLog}
+        onEditLog={handleEditMaintenanceLog}
+        editItem={editMaintenanceItem}
+        latestOdometer={latestOdometer}
+        lang={lang}
+      />
 
-        {showTripCalculatorModal && (
-          <TripCalculatorModal
-            isOpen={showTripCalculatorModal}
-            onClose={() => setShowTripCalculatorModal(false)}
-            onSaveTripToFuelLogs={handleAddFuelLog}
-            lang={lang}
-          />
-        )}
+      <AddPartScheduleModal
+        isOpen={showAddPartScheduleModal}
+        onClose={() => {
+          setShowAddPartScheduleModal(false);
+          setEditPartScheduleItem(null);
+        }}
+        onAddSchedule={handleAddPartSchedule}
+        onEditSchedule={handleEditPartSchedule}
+        editItem={editPartScheduleItem}
+        currentOdometer={effectiveCurrentOdometer}
+        lang={lang}
+      />
 
-        {showInstallGuideModal && (
-          <PwaInstallModal
-            isOpen={showInstallGuideModal}
-            onClose={() => setShowInstallGuideModal(false)}
-            onTriggerInstall={handleInstallPwa}
-            hasNativePrompt={!!deferredPrompt}
-          />
-        )}
-      </Suspense>
+      <RecordPartChangeModal
+        isOpen={showRecordPartChangeModal}
+        onClose={() => {
+          setShowRecordPartChangeModal(false);
+          setRecordChangeItem(null);
+        }}
+        part={recordChangeItem}
+        currentOdometer={effectiveCurrentOdometer}
+        onConfirmChange={handleRecordPartChange}
+        lang={lang}
+      />
+
+      <TripCalculatorModal
+        isOpen={showTripCalculatorModal}
+        onClose={() => setShowTripCalculatorModal(false)}
+        onSaveTripToFuelLogs={handleAddFuelLog}
+        lang={lang}
+      />
+
+      <PwaInstallModal
+        isOpen={showInstallGuideModal}
+        onClose={() => setShowInstallGuideModal(false)}
+        onTriggerInstall={handleInstallPwa}
+        hasNativePrompt={!!deferredPrompt}
+      />
 
     </div>
   );

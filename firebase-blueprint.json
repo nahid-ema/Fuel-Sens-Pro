@@ -37,6 +37,25 @@
       },
       "required": ["userId", "serviceTitle", "date", "odometerKm", "totalCost"]
     },
+    "partSchedules": {
+      "title": "Part Schedule",
+      "description": "Specific vehicle part replacement and change interval schedules",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "partName": { "type": "string" },
+        "category": { "type": "string" },
+        "intervalKm": { "type": "number" },
+        "intervalMonths": { "type": "number" },
+        "lastChangedKm": { "type": "number" },
+        "lastChangedDate": { "type": "string" },
+        "recommendedBrand": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["userId", "partName", "intervalKm", "lastChangedKm", "lastChangedDate"]
+    },
     "users": {
       "title": "User Profile",
       "description": "Registered user accounts",

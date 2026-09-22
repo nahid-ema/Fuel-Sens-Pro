@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { CarFront, Sun, Moon, MoreVertical, Calculator, User as UserIcon, LogOut, Globe, RefreshCw } from 'lucide-react';
 import { User } from '../types';
 import { Language, translations } from '../lib/translations';
+import { auth } from '../lib/firebase';
 
 interface NavbarProps {
   user: User | null;
@@ -101,8 +102,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <p className="text-xs font-bold text-slate-900 dark:text-white">
                     {lang === 'bn' ? 'ফুয়েল ফ্লো অপশনস' : 'Fuel Flow Options'}
                   </p>
-                  <p className="text-[10px] text-slate-500 dark:text-zinc-400">
-                    {user ? user.email : (lang === 'bn' ? 'লগইন করা নেই' : 'Not Logged In')}
+                  <p className="text-[10px] text-slate-500 dark:text-zinc-400 truncate">
+                    {user || (auth.currentUser && !auth.currentUser.isAnonymous)
+                      ? (user?.email || auth.currentUser?.email || user?.name || (lang === 'bn' ? 'সাইন ইন করা আছে' : 'Signed In'))
+                      : (lang === 'bn' ? 'লগইন করা নেই' : 'Not Logged In')}
                   </p>
                 </div>
 
@@ -166,21 +169,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                 <div className="my-1 border-t border-slate-100 dark:border-zinc-800/60" />
 
-                {/* Login Method & Account Option */}
-                <button
-                  onClick={() => {
-                    setShowMenu(false);
-                    onOpenAuthModal();
-                  }}
-                  className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-800 dark:text-zinc-100 hover:bg-[#FF5200]/10 hover:text-[#FF5200] transition"
-                >
-                  <div className="flex items-center gap-3">
-                    <UserIcon className="w-4 h-4 text-[#FF5200]" />
-                    <span>{lang === 'bn' ? 'অ্যাকাউন্ট সাইন ইন' : 'Account & Sign In'}</span>
-                  </div>
-                </button>
-
-                {user ? (
+                {/* Account / Sign In or Sign Out Option */}
+                {user || (auth.currentUser && !auth.currentUser.isAnonymous) ? (
                   <button
                     onClick={() => {
                       setShowMenu(false);
@@ -191,7 +181,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <LogOut className="w-4 h-4" />
                     <span>{lang === 'bn' ? 'সাইন আউট' : 'Sign Out'}</span>
                   </button>
-                ) : null}
+                ) : (
+                  <button
+                    onClick={() => {
+                      setShowMenu(false);
+                      onOpenAuthModal();
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-800 dark:text-zinc-100 hover:bg-[#FF5200]/10 hover:text-[#FF5200] transition"
+                  >
+                    <div className="flex items-center gap-3">
+                      <UserIcon className="w-4 h-4 text-[#FF5200]" />
+                      <span>{lang === 'bn' ? 'অ্যাকাউন্ট সাইন ইন' : 'Account & Sign In'}</span>
+                    </div>
+                  </button>
+                )}
               </div>
             )}
           </div>

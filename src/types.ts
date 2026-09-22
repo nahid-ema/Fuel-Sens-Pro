@@ -23,6 +23,29 @@ export interface MaintenanceLog {
   category?: 'Master Service' | 'Engine Oil' | 'Brake Service' | 'Tires' | 'Transmission' | 'General Service' | 'Other';
 }
 
+export type PartCategory =
+  | 'Engine'
+  | 'Brakes'
+  | 'Transmission & Chain'
+  | 'Filters'
+  | 'Electrical'
+  | 'Tires & Wheels'
+  | 'Fluids'
+  | 'Other';
+
+export interface PartSchedule {
+  id: string;
+  userId?: string;
+  partName: string;
+  category: PartCategory;
+  intervalKm: number; // e.g. 2500 km
+  intervalMonths?: number; // e.g. 4 months
+  lastChangedKm: number; // odometer reading when last replaced
+  lastChangedDate: string; // YYYY-MM-DD
+  recommendedBrand?: string; // e.g. "Motul 7100 10W-40"
+  notes?: string;
+}
+
 export interface User {
   email: string;
   name?: string;

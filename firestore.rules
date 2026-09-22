@@ -15,16 +15,23 @@ service cloud.firestore {
 
     // Fuel logs
     match /fuelLogs/{logId} {
-      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
-      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow read: if request.auth != null && (resource.data.userId == request.auth.uid || resource.data.userId == 'guest_driver');
+      allow create: if request.auth != null && (request.resource.data.userId == request.auth.uid || request.resource.data.userId == 'guest_driver');
+      allow update, delete: if request.auth != null && (resource.data.userId == request.auth.uid || resource.data.userId == 'guest_driver');
     }
 
     // Maintenance logs
     match /maintenanceLogs/{logId} {
-      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
-      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+      allow read: if request.auth != null && (resource.data.userId == request.auth.uid || resource.data.userId == 'guest_driver');
+      allow create: if request.auth != null && (request.resource.data.userId == request.auth.uid || request.resource.data.userId == 'guest_driver');
+      allow update, delete: if request.auth != null && (resource.data.userId == request.auth.uid || resource.data.userId == 'guest_driver');
+    }
+
+    // Part replacement schedules
+    match /partSchedules/{scheduleId} {
+      allow read: if request.auth != null && (resource.data.userId == request.auth.uid || resource.data.userId == 'guest_driver');
+      allow create: if request.auth != null && (request.resource.data.userId == request.auth.uid || request.resource.data.userId == 'guest_driver');
+      allow update, delete: if request.auth != null && (resource.data.userId == request.auth.uid || resource.data.userId == 'guest_driver');
     }
 
     // Catch-all (Deny default)

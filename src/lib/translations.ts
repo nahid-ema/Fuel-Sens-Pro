@@ -38,8 +38,8 @@ export const translations = {
     viewAll: 'View All',
     noLogsYet: 'No logs recorded yet.',
     addFirstLog: 'Add your first log to start tracking statistics.',
-    addFuelBtn: '+ Add Fuel Fill-Up',
-    addMaintBtn: '+ Add Service Log',
+    addFuelBtn: 'Add Fuel Fill-Up',
+    addMaintBtn: 'Add Service Log',
     tripCalculatorTitle: 'Trip Cost Calculator',
 
     // Fuel Logs
@@ -62,13 +62,48 @@ export const translations = {
     diesel: 'Diesel',
     cng: 'CNG',
 
-    // Maintenance Logs
-    maintenanceTitle: 'Vehicle Maintenance Logs',
-    maintenanceSubtitle: 'Track servicing, oil changes, brake pads & master repairs',
-    searchMaint: 'Search service title or notes...',
+    // Maintenance Logs & Part Schedules
+    maintenanceTitle: 'Vehicle Maintenance & Parts',
+    maintenanceSubtitle: 'Track servicing, part change intervals, and vehicle health',
+    searchMaint: 'Search service, parts or notes...',
     serviceTitle: 'Service Title',
     category: 'Category',
     allCategories: 'All',
+
+    // View Tabs
+    tabPartSchedules: 'Part Schedules',
+    tabServiceLogs: 'Service History',
+
+    // Part Change Schedules
+    partSchedulesTitle: 'Part Replacement Schedules',
+    partSchedulesSubtitle: 'Track specific change intervals for oil, filters, spark plugs, chains & tires',
+    addPartScheduleBtn: 'Add Part Schedule',
+    addPartScheduleTitle: 'Add Part Replacement Schedule',
+    editPartScheduleTitle: 'Edit Part Schedule',
+    partName: 'Part Name',
+    selectPreset: 'Choose from Popular Bike Parts',
+    customPart: 'Custom Part',
+    changeIntervalKm: 'Change Interval (KM)',
+    changeIntervalMonths: 'Change Interval (Months, optional)',
+    lastChangedKm: 'Last Changed at Odometer (KM)',
+    lastChangedDate: 'Last Changed Date',
+    recommendedBrand: 'Recommended Brand / Spec',
+    remainingKm: 'KM Remaining',
+    statusGood: 'Good',
+    statusDueSoon: 'Due Soon',
+    statusOverdue: 'Overdue / Replace',
+    replacePartBtn: 'Record Replacement',
+    recordReplacementTitle: 'Record Part Replacement',
+    recordReplacementDesc: 'Reset the change schedule counter and optionally record to service logs',
+    replacementCost: 'Replacement Cost (৳, optional)',
+    createServiceLogCheckbox: 'Also add an entry to Service & Maintenance History',
+    partHealth: 'Part Health',
+    urgentAttentionNeeded: 'Parts Needing Immediate Replacement',
+    allPartsInGoodShape: 'All scheduled parts are in good condition',
+    noPartSchedulesYet: 'No part change schedules added yet.',
+    addDefaultPresets: 'Add Standard Bike Presets',
+    every: 'Every',
+    replacedAt: 'Last replaced at',
 
     // Categories
     catMasterService: 'Master Service',
@@ -78,6 +113,13 @@ export const translations = {
     catTransmission: 'Transmission',
     catGeneralService: 'General Service',
     catOther: 'Other',
+    catEngine: 'Engine',
+    catBrakes: 'Brakes',
+    catTransmissionChain: 'Transmission & Chain',
+    catFilters: 'Filters',
+    catElectrical: 'Electrical',
+    catTiresWheels: 'Tires & Wheels',
+    catFluids: 'Fluids',
 
     // Modals & Forms
     addFuelTitle: 'Add Fuel Fill-Up',
@@ -166,8 +208,8 @@ export const translations = {
     viewAll: 'সব দেখুন',
     noLogsYet: 'এখনো কোন তথ্য যোগ করা হয়নি।',
     addFirstLog: 'পরিসংখ্যান দেখতে আপনার প্রথম লগটি যোগ করুন।',
-    addFuelBtn: '+ ফুয়েল লগ যোগ করুন',
-    addMaintBtn: '+ সার্ভিস লগ যোগ করুন',
+    addFuelBtn: 'ফুয়েল লগ যোগ করুন',
+    addMaintBtn: 'সার্ভিস লগ যোগ করুন',
     tripCalculatorTitle: 'ট্রিপ খরচ ক্যালকুলেটর',
 
     // Fuel Logs
@@ -190,13 +232,48 @@ export const translations = {
     diesel: 'ডিজেল',
     cng: 'সিএনজি',
 
-    // Maintenance Logs
-    maintenanceTitle: 'গাড়ির সার্ভিস ও মেইনটেন্যান্স লগ',
-    maintenanceSubtitle: 'ইঞ্জিন ওয়েল, ব্রেক, টায়ার ও মাস্টার সার্ভিসের রেকর্ড রাখুন',
-    searchMaint: 'সার্ভিসের নাম বা নোট দিয়ে খুঁজুন...',
+    // Maintenance Logs & Part Schedules
+    maintenanceTitle: 'গাড়ির মেইনটেন্যান্স ও পার্টস',
+    maintenanceSubtitle: 'সার্ভিস রেকর্ড, পার্টস পরিবর্তনের শিডিউল ও গাড়ির কন্ডিশন ট্র্যাক রাখুন',
+    searchMaint: 'সার্ভিস, পার্টস বা নোট দিয়ে খুঁজুন...',
     serviceTitle: 'সার্ভিসের নাম',
     category: 'ক্যাটাগরি',
     allCategories: 'সব ক্যাটাগরি',
+
+    // View Tabs
+    tabPartSchedules: 'পার্টস শিডিউল',
+    tabServiceLogs: 'সার্ভিস ইতিহাস',
+
+    // Part Change Schedules
+    partSchedulesTitle: 'যন্ত্রাংশ পরিবর্তন শিডিউল',
+    partSchedulesSubtitle: 'ইঞ্জিন অয়েল, ফিল্টার, স্পার্ক প্লাগ, চেইন ও টায়ারের নির্দিষ্ট পরিবর্তন শিডিউল',
+    addPartScheduleBtn: 'পার্ট শিডিউল যোগ করুন',
+    addPartScheduleTitle: 'নতুন পার্ট পরিবর্তন শিডিউল',
+    editPartScheduleTitle: 'পার্ট শিডিউল এডিট করুন',
+    partName: 'পার্টসের নাম',
+    selectPreset: 'জনপ্রিয় বাইক পার্টস থেকে বেছে নিন',
+    customPart: 'কাস্টম পার্টস',
+    changeIntervalKm: 'পরিবর্তন ব্যবধান (কিমি)',
+    changeIntervalMonths: 'পরিবর্তন ব্যবধান (মাস, ঐচ্ছিক)',
+    lastChangedKm: 'সর্বশেষ পরিবর্তনের ওডোমিটার (কিমি)',
+    lastChangedDate: 'সর্বশেষ পরিবর্তনের তারিখ',
+    recommendedBrand: 'প্রস্তাবিত ব্র্যান্ড / স্পেসিফিকেশন',
+    remainingKm: 'অবশিষ্ট কিমি',
+    statusGood: 'ঠিক আছে',
+    statusDueSoon: 'শীঘ্রই পরিবর্তন করুন',
+    statusOverdue: 'অতিদ্রুত পরিবর্তন করুন',
+    replacePartBtn: 'অংশ পরিবর্তন সম্পন্ন',
+    recordReplacementTitle: 'পার্টস পরিবর্তন রেকর্ড করুন',
+    recordReplacementDesc: 'পার্টসের কিলোমিটার রিসেট করুন এবং চাইলে সার্ভিস লগে সেভ করুন',
+    replacementCost: 'পরিবর্তন খরচ (৳, ঐচ্ছিক)',
+    createServiceLogCheckbox: 'সার্ভিস ও মেইনটেন্যান্স লগেও একটি এন্ট্রি যোগ করুন',
+    partHealth: 'পার্টসের স্থায়িত্ব',
+    urgentAttentionNeeded: 'যেসব পার্টস শীঘ্রই পরিবর্তন করতে হবে',
+    allPartsInGoodShape: 'সকল শিডিউল করা পার্টস ভালো অবস্থায় রয়েছে',
+    noPartSchedulesYet: 'এখনো কোন পার্টস পরিবর্তন শিডিউল যোগ করা হয়নি।',
+    addDefaultPresets: 'স্ট্যান্ডার্ড বাইক পার্টস যুক্ত করুন',
+    every: 'প্রতি',
+    replacedAt: 'সর্বশেষ পরিবর্তন হয়েছে',
 
     // Categories
     catMasterService: 'মাস্টার সার্ভিস',
@@ -206,6 +283,13 @@ export const translations = {
     catTransmission: 'ট্রান্সমিশন',
     catGeneralService: 'জেনারেল সার্ভিস',
     catOther: 'অন্যান্য',
+    catEngine: 'ইঞ্জিন',
+    catBrakes: 'ব্রেক',
+    catTransmissionChain: 'ট্রান্সমিশন ও চেইন',
+    catFilters: 'ফিল্টার',
+    catElectrical: 'ইলেকট্রিক্যাল',
+    catTiresWheels: 'টায়ার ও চাকা',
+    catFluids: 'ফ্লুইডস / তেল',
 
     // Modals & Forms
     addFuelTitle: 'ফুয়েল রিফিল লগ যোগ করুন',

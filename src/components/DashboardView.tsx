@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { FuelLog, MaintenanceLog, TabType } from '../types';
+import { FuelLog, MaintenanceLog, PartSchedule, TabType } from '../types';
 import { Language, translations } from '../lib/translations';
 import {
   Flame,
@@ -13,6 +13,9 @@ import {
   Sparkles,
   Calendar,
   Wrench,
+  Cog,
+  AlertTriangle,
+  CheckCircle2,
   DollarSign,
   Activity,
   Edit3,
@@ -25,9 +28,12 @@ import {
 interface DashboardViewProps {
   fuelLogs: FuelLog[];
   maintenanceLogs: MaintenanceLog[];
+  partSchedules?: PartSchedule[];
   onChangeTab: (tab: TabType) => void;
   onOpenAddFuel: () => void;
   onOpenAddMaintenance: () => void;
+  onOpenAddPartSchedule?: () => void;
+  onOpenRecordChange?: (part: PartSchedule) => void;
   lang: Language;
   customServiceTarget?: number | null;
   customCurrentOdometer?: number | null;
@@ -38,9 +44,12 @@ interface DashboardViewProps {
 export const DashboardView: React.FC<DashboardViewProps> = ({
   fuelLogs,
   maintenanceLogs,
+  partSchedules = [],
   onChangeTab,
   onOpenAddFuel,
   onOpenAddMaintenance,
+  onOpenAddPartSchedule,
+  onOpenRecordChange,
   lang,
   customServiceTarget = null,
   customCurrentOdometer = null,
@@ -155,7 +164,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             onClick={onOpenAddFuel}
             className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-[#FF5200] hover:bg-[#E04800] text-white font-bold text-xs tracking-wide shadow-lg shadow-[#FF5200]/30 transition flex items-center justify-center gap-2"
           >
-            <Plus className="w-4 h-4 stroke-[3]" />
             <span>{t.addFuelBtn}</span>
           </button>
         </div>
@@ -255,6 +263,132 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
 
+      </div>
+
+      {/* Specific Part Replacement Schedule & Health Preview */}
+      <div className="m3-card p-6">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h3 className="text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+              <Cog className="w-5 h-5 text-[#FF5200]" />
+              <span>{t.partSchedulesTitle}</span>
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+              {lang === 'bn' ? 'ইঞ্জিন অয়েল, ফিল্টার, ব্রেক ও চেইন পরিবর্তন ট্র্যাকার' : 'Interval-based part health & replacement countdown'}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {onOpenAddPartSchedule && (
+              <button
+                type="button"
+                onClick={onOpenAddPartSchedule}
+                className="p-1.5 rounded-full text-slate-400 hover:text-[#FF5200] hover:bg-[#FF5200]/10 transition"
+                title={t.addPartScheduleBtn}
+              >
+                <Plus className="w-4 h-4 stroke-[3]" />
+              </button>
+            )}
+            <button
+              onClick={() => onChangeTab('maintenance')}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 dark:bg-zinc-800/80 hover:bg-[#FF5200]/10 hover:text-[#FF5200] text-xs font-bold text-slate-700 dark:text-zinc-200 transition uppercase"
+            >
+              <span>{t.viewAll}</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {partSchedules.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {partSchedules.slice(0, 4).map((part) => {
+              const kmRemaining = (part.lastChangedKm + part.intervalKm) - currentOdometer;
+              const kmTraveled = Math.max(0, currentOdometer - part.lastChangedKm);
+              const progress = Math.min(100, Math.max(5, Math.round((kmTraveled / part.intervalKm) * 100)));
+              const isOverdue = kmRemaining <= 0;
+              const isDueSoon = kmRemaining > 0 && kmRemaining <= 350;
+
+              return (
+                <div
+                  key={part.id}
+                  className="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-200/80 dark:border-zinc-800/80 flex flex-col justify-between hover:border-[#FF5200]/30 transition group"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                        {part.partName}
+                      </p>
+                      <p className="text-[10px] text-slate-400">
+                        {t.every} {part.intervalKm.toLocaleString()} KM
+                      </p>
+                    </div>
+
+                    {isOverdue ? (
+                      <span className="px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] font-bold shrink-0">
+                        {Math.abs(kmRemaining).toLocaleString()} KM {lang === 'bn' ? 'ওভারডিউ' : 'overdue'}
+                      </span>
+                    ) : isDueSoon ? (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-bold shrink-0">
+                        {kmRemaining.toLocaleString()} KM {lang === 'bn' ? 'বাকি' : 'left'}
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold shrink-0">
+                        {kmRemaining.toLocaleString()} KM {lang === 'bn' ? 'বাকি' : 'left'}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mt-2.5 space-y-1">
+                    <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-zinc-800 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${
+                          isOverdue
+                            ? 'bg-rose-500'
+                            : isDueSoon
+                            ? 'bg-amber-500'
+                            : 'bg-emerald-500'
+                        }`}
+                        style={{ width: `${progress}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {onOpenRecordChange && (
+                    <div className="mt-2 pt-2 border-t border-slate-200/50 dark:border-zinc-800/50 flex items-center justify-between">
+                      <span className="text-[10px] text-slate-400">
+                        {part.recommendedBrand || part.category}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onOpenRecordChange(part)}
+                        className="text-[10px] font-bold text-[#FF5200] hover:underline"
+                      >
+                        {lang === 'bn' ? 'পরিবর্তন রেকর্ড' : 'Replace'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-900/50 border border-dashed border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold text-slate-800 dark:text-zinc-200">
+                {lang === 'bn' ? 'বাইকের নির্দিষ্ট পার্টস পরিবর্তন শিডিউল ট্র্যাক করুন' : 'Track specific component change schedules'}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                {lang === 'bn' ? 'ইঞ্জিন অয়েল, ফিল্টার, চেইন ও স্পার্ক প্লাগের সময়মত সতর্কবার্তা পান।' : 'Get timely alerts for engine oil, filters, spark plug & chain maintenance.'}
+              </p>
+            </div>
+            <button
+              onClick={() => onChangeTab('maintenance')}
+              className="px-3.5 py-1.5 rounded-xl bg-[#FF5200] hover:bg-[#E04800] text-white text-xs font-bold shrink-0 shadow-sm transition"
+            >
+              {lang === 'bn' ? 'সেটআপ করুন' : 'Setup Parts'}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Recent Maintenance Preview Section */}

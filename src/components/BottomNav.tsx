@@ -10,6 +10,7 @@ interface BottomNavProps {
   onOpenTripCalculator: () => void;
   fuelCount: number;
   maintenanceCount: number;
+  partAttentionCount?: number;
   lang: Language;
 }
 
@@ -19,6 +20,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onOpenTripCalculator,
   fuelCount,
   maintenanceCount,
+  partAttentionCount = 0,
   lang
 }) => {
   const t = translations[lang];
@@ -99,11 +101,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               className="absolute -bottom-1 w-8 h-1 rounded-full bg-[#FF5200] shadow-sm shadow-[#FF5200]/50"
             />
           )}
-          {maintenanceCount > 0 && (
+          {partAttentionCount > 0 ? (
+            <span className="absolute top-0.5 right-1 px-1.5 py-0.2 text-[9px] font-extrabold rounded-full bg-rose-500 text-white animate-pulse">
+              {partAttentionCount}
+            </span>
+          ) : maintenanceCount > 0 ? (
             <span className="absolute top-0.5 right-1 px-1.5 py-0.2 text-[9px] font-bold rounded-full bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300">
               {maintenanceCount}
             </span>
-          )}
+          ) : null}
         </motion.button>
 
       </div>
