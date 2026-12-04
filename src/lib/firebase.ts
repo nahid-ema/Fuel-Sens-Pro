@@ -26,22 +26,15 @@ import {
   getDocsFromServer,
   addDoc,
   deleteDoc,
+  deleteField,
   onSnapshot,
   query,
   where,
   serverTimestamp
 } from 'firebase/firestore';
+import firebaseAppletConfig from '../../firebase-applet-config.json';
 
-// Your web app's Firebase configuration
-export const firebaseConfig = {
-  apiKey: "AIzaSyD70Y7BhZsAuJs-DowFTXvzucfFbCVDlrQ",
-  authDomain: "fuel-flow0.firebaseapp.com",
-  projectId: "fuel-flow0",
-  storageBucket: "fuel-flow0.firebasestorage.app",
-  messagingSenderId: "168176085455",
-  appId: "1:168176085455:web:3cbb775d031963b9198aba",
-  measurementId: "G-2YBCCECKSJ"
-};
+export const firebaseConfig = firebaseAppletConfig;
 
 // Initialize Firebase App
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
@@ -51,24 +44,100 @@ export const auth = getAuth(app);
 // Initialize Analytics if supported in environment
 export let analytics: any = null;
 if (typeof window !== 'undefined') {
-  isSupported().then((supported) => {
-    if (supported) {
-      analytics = getAnalytics(app);
-    }
-  }).catch(() => {});
+  isSupported()
+    .then((supported) => {
+      if (supported) {
+        analytics = getAnalytics(app);
+      }
+    })
+    .catch(() => {});
 }
 
-// Initialize Firestore with persistent IndexedDB local cache
+// Initialize Firestore with configured database ID & persistent IndexedDB local cache
 let firestoreDb;
 try {
-  firestoreDb = initializeFirestore(app, {
-    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-  });
+  firestoreDb = initializeFirestore(
+    app,
+    {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+    },
+    firebaseConfig.firestoreDatabaseId
+  );
 } catch {
-  firestoreDb = getFirestore(app);
+  firestoreDb = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 }
 
 export const db = firestoreDb;
+
+// Structured Firestore Error Reporting
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function buildFirestoreErrorInfo(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): FirestoreErrorInfo {
+  return {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+}
+
+export function logFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): FirestoreErrorInfo {
+  const errInfo = buildFirestoreErrorInfo(error, operationType, path);
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  return errInfo;
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo = logFirestoreError(error, operationType, path);
+  throw new Error(JSON.stringify(errInfo));
+}
 
 export {
   signInWithEmailAndPassword,
@@ -88,6 +157,7 @@ export {
   getDocsFromServer,
   addDoc,
   deleteDoc,
+  deleteField,
   onSnapshot,
   query,
   where,

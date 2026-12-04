@@ -2,41 +2,206 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // User profiles
-    match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
 
-    // User settings
-    match /userSettings/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-
-    // Fuel logs
-    match /fuelLogs/{logId} {
-      allow read: if request.auth != null && (resource.data.userId == request.auth.uid || resource.data.userId == 'guest_driver');
-      allow create: if request.auth != null && (request.resource.data.userId == request.auth.uid || request.resource.data.userId == 'guest_driver');
-      allow update, delete: if request.auth != null && (resource.data.userId == request.auth.uid || resource.data.userId == 'guest_driver');
-    }
-
-    // Maintenance logs
-    match /maintenanceLogs/{logId} {
-      allow read: if request.auth != null && (resource.data.userId == request.auth.uid || resource.data.userId == 'guest_driver');
-      allow create: if request.auth != null && (request.resource.data.userId == request.auth.uid || request.resource.data.userId == 'guest_driver');
-      allow update, delete: if request.auth != null && (resource.data.userId == request.auth.uid || resource.data.userId == 'guest_driver');
-    }
-
-    // Part replacement schedules
-    match /partSchedules/{scheduleId} {
-      allow read: if request.auth != null && (resource.data.userId == request.auth.uid || resource.data.userId == 'guest_driver');
-      allow create: if request.auth != null && (request.resource.data.userId == request.auth.uid || request.resource.data.userId == 'guest_driver');
-      allow update, delete: if request.auth != null && (resource.data.userId == request.auth.uid || resource.data.userId == 'guest_driver');
-    }
-
-    // Catch-all (Deny default)
+    // Global safety net: default deny
     match /{document=**} {
       allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalNonNegativeNumber(data, field) {
+      return !(field in data) || (data[field] is number && data[field] >= 0);
+    }
+
+    function isOptionalPositiveNumber(data, field) {
+      return !(field in data) || (data[field] is number && data[field] > 0);
+    }
+
+    function isOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] is timestamp;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email'])
+        && data.keys().hasOnly(['uid', 'email', 'name', 'createdAt', 'updatedAt'])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && isOptionalString(data, 'name', 120)
+        && isOptionalTimestamp(data, 'createdAt')
+        && isOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.keys().hasAll(['userId'])
+        && data.keys().hasOnly(['userId', 'customServiceTarget', 'customCurrentOdometer', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && data.userId == userId
+        && (!('customServiceTarget' in data) || data.customServiceTarget == null || (data.customServiceTarget is number && data.customServiceTarget >= 0))
+        && (!('customCurrentOdometer' in data) || data.customCurrentOdometer == null || (data.customCurrentOdometer is number && data.customCurrentOdometer >= 0))
+        && isOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidFuelLog(data, logId) {
+      return data.keys().hasAll(['id', 'userId', 'date', 'travelKm', 'perLiterCost', 'totalCost', 'liters', 'efficiency', 'fuelGrade'])
+        && data.keys().hasOnly(['id', 'userId', 'date', 'travelKm', 'perLiterCost', 'totalCost', 'liters', 'efficiency', 'fuelGrade', 'odometerKm', 'notes', 'createdAt', 'updatedAt'])
+        && data.id == logId
+        && data.userId == request.auth.uid
+        && data.date is string && data.date.size() >= 4 && data.date.size() <= 20
+        && data.travelKm is number && data.travelKm >= 0
+        && data.perLiterCost is number && data.perLiterCost >= 0
+        && data.totalCost is number && data.totalCost >= 0
+        && data.liters is number && data.liters >= 0
+        && data.efficiency is number && data.efficiency >= 0
+        && data.fuelGrade is string && data.fuelGrade.size() >= 1 && data.fuelGrade.size() <= 60
+        && isOptionalNonNegativeNumber(data, 'odometerKm')
+        && isOptionalString(data, 'notes', 500)
+        && isOptionalTimestamp(data, 'createdAt')
+        && isOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidMaintenanceLog(data, logId) {
+      return data.keys().hasAll(['id', 'userId', 'serviceTitle', 'date', 'odometerKm', 'totalCost'])
+        && data.keys().hasOnly(['id', 'userId', 'serviceTitle', 'date', 'odometerKm', 'totalCost', 'category', 'notes', 'createdAt', 'updatedAt'])
+        && data.id == logId
+        && data.userId == request.auth.uid
+        && data.serviceTitle is string && data.serviceTitle.size() >= 1 && data.serviceTitle.size() <= 160
+        && data.date is string && data.date.size() >= 4 && data.date.size() <= 20
+        && data.odometerKm is number && data.odometerKm >= 0
+        && data.totalCost is number && data.totalCost >= 0
+        && isOptionalString(data, 'category', 60)
+        && isOptionalString(data, 'notes', 500)
+        && isOptionalTimestamp(data, 'createdAt')
+        && isOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidPartSchedule(data, scheduleId) {
+      return data.keys().hasAll(['id', 'userId', 'partName', 'category', 'intervalKm', 'lastChangedKm', 'lastChangedDate'])
+        && data.keys().hasOnly(['id', 'userId', 'partName', 'category', 'intervalKm', 'intervalMonths', 'lastChangedKm', 'lastChangedDate', 'recommendedBrand', 'notes', 'createdAt', 'updatedAt'])
+        && data.id == scheduleId
+        && data.userId == request.auth.uid
+        && data.partName is string && data.partName.size() >= 1 && data.partName.size() <= 160
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.intervalKm is number && data.intervalKm > 0
+        && isOptionalPositiveNumber(data, 'intervalMonths')
+        && data.lastChangedKm is number && data.lastChangedKm >= 0
+        && data.lastChangedDate is string && data.lastChangedDate.size() >= 4 && data.lastChangedDate.size() <= 20
+        && isOptionalString(data, 'recommendedBrand', 160)
+        && isOptionalString(data, 'notes', 500)
+        && isOptionalTimestamp(data, 'createdAt')
+        && isOptionalTimestamp(data, 'updatedAt');
+    }
+
+    // --- Collection Rules ---
+
+    // User profiles (PII strictly owner-only, no list)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow create: if isOwner(userId) && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && (!('createdAt' in incoming()) || incoming().createdAt == request.time);
+      allow update: if isOwner(userId) && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'updatedAt']);
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // User settings (strictly owner-only, no list)
+    match /userSettings/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow create: if isOwner(userId) && isValidId(userId)
+        && isValidUserSettings(incoming(), userId)
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      allow update: if isOwner(userId) && isValidId(userId)
+        && isValidUserSettings(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['customServiceTarget', 'customCurrentOdometer', 'updatedAt'])
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      allow delete: if isOwner(userId) && isValidId(userId);
+    }
+
+    // Fuel logs (owner-only with strict schema validation)
+    match /fuelLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(logId)
+        && isValidFuelLog(incoming(), logId)
+        && (!('createdAt' in incoming()) || incoming().createdAt == request.time)
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      allow update: if isSignedIn() && isValidId(logId)
+        && isValidFuelLog(incoming(), logId)
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['date', 'travelKm', 'perLiterCost', 'totalCost', 'liters', 'efficiency', 'fuelGrade', 'odometerKm', 'notes', 'updatedAt'])
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      allow delete: if isSignedIn() && isValidId(logId) && existing().userId == request.auth.uid;
+    }
+
+    // Maintenance logs (owner-only with strict schema validation)
+    match /maintenanceLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(logId)
+        && isValidMaintenanceLog(incoming(), logId)
+        && (!('createdAt' in incoming()) || incoming().createdAt == request.time)
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      allow update: if isSignedIn() && isValidId(logId)
+        && isValidMaintenanceLog(incoming(), logId)
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['serviceTitle', 'date', 'odometerKm', 'totalCost', 'category', 'notes', 'updatedAt'])
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      allow delete: if isSignedIn() && isValidId(logId) && existing().userId == request.auth.uid;
+    }
+
+    // Part replacement schedules (owner-only with strict schema validation)
+    match /partSchedules/{scheduleId} {
+      allow get: if isSignedIn() && isValidId(scheduleId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(scheduleId)
+        && isValidPartSchedule(incoming(), scheduleId)
+        && (!('createdAt' in incoming()) || incoming().createdAt == request.time)
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      allow update: if isSignedIn() && isValidId(scheduleId)
+        && isValidPartSchedule(incoming(), scheduleId)
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().id == existing().id
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['partName', 'category', 'intervalKm', 'intervalMonths', 'lastChangedKm', 'lastChangedDate', 'recommendedBrand', 'notes', 'updatedAt'])
+        && (!('updatedAt' in incoming()) || incoming().updatedAt == request.time);
+      allow delete: if isSignedIn() && isValidId(scheduleId) && existing().userId == request.auth.uid;
     }
   }
 }

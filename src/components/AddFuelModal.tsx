@@ -11,8 +11,11 @@ interface AddFuelModalProps {
   onEditLog?: (log: FuelLog) => void;
   editItem?: FuelLog | null;
   latestOdometer?: number;
+  defaultFuelPrice?: number;
   lang?: Language;
 }
+
+const FUEL_GRADES = ['Octane 95', 'Octane 92', 'Petrol', 'Diesel', 'CNG'];
 
 export const AddFuelModal: React.FC<AddFuelModalProps> = ({
   isOpen,
@@ -20,49 +23,72 @@ export const AddFuelModal: React.FC<AddFuelModalProps> = ({
   onAddLog,
   onEditLog,
   editItem,
-  latestOdometer = 42500,
+  latestOdometer = 0,
+  defaultFuelPrice = 145,
   lang = 'en'
 }) => {
   const t = translations[lang];
   const [travelKm, setTravelKm] = useState<string>('');
-  const [perLiterCost, setPerLiterCost] = useState<string>('145');
+  const [perLiterCost, setPerLiterCost] = useState<string>(defaultFuelPrice.toString());
   const [totalCost, setTotalCost] = useState<string>('');
+  const [fuelGrade, setFuelGrade] = useState<string>('Octane 95');
   const [odometerKm, setOdometerKm] = useState<string>(latestOdometer > 0 ? latestOdometer.toString() : '');
   const [isManualOdometer, setIsManualOdometer] = useState<boolean>(false);
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [notes, setNotes] = useState<string>('');
   const [error, setError] = useState<string>('');
 
+  const getGradeLabel = (grade: string) => {
+    switch (grade) {
+      case 'Octane 95': return t.octane95;
+      case 'Octane 92': return t.octane92;
+      case 'Petrol': return lang === 'bn' ? 'পেট্রোল' : 'Petrol';
+      case 'Diesel': return t.diesel;
+      case 'CNG': return t.cng;
+      default: return grade;
+    }
+  };
+
   useEffect(() => {
     if (editItem && isOpen) {
       setTravelKm(editItem.travelKm.toString());
       setPerLiterCost(editItem.perLiterCost.toString());
       setTotalCost(editItem.totalCost.toString());
+      setFuelGrade(editItem.fuelGrade || 'Octane 95');
       setOdometerKm(editItem.odometerKm ? editItem.odometerKm.toString() : '');
       setDate(editItem.date);
       setNotes(editItem.notes || '');
       setIsManualOdometer(true);
+      setError('');
     } else if (isOpen) {
       setTravelKm('');
-      setPerLiterCost('145');
+      setPerLiterCost(defaultFuelPrice > 0 ? defaultFuelPrice.toString() : '145');
       setTotalCost('');
+      setFuelGrade('Octane 95');
       setOdometerKm(latestOdometer > 0 ? latestOdometer.toString() : '');
       setDate(new Date().toISOString().split('T')[0]);
       setNotes('');
       setIsManualOdometer(false);
+      setError('');
     }
-  }, [isOpen, editItem, latestOdometer]);
+  }, [isOpen, editItem, latestOdometer, defaultFuelPrice]);
 
   useEffect(() => {
     if (latestOdometer > 0 && !isManualOdometer && !editItem) {
       const travel = parseFloat(travelKm) || 0;
-      setOdometerKm((latestOdometer + travel).toString());
+      setOdometerKm(Math.round(latestOdometer + travel).toString());
     }
-  }, [travelKm, latestOdometer, isManualOdometer]);
+  }, [travelKm, latestOdometer, isManualOdometer, editItem]);
 
-  // Automatic real-time calculations:
-  // Liters filled = Total Cost / Per Liter Cost
-  // Mileage (KM/L) = Travel KM / Liters filled
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   const numericTravelKm = parseFloat(travelKm) || 0;
   const numericPerLiterCost = parseFloat(perLiterCost) || 0;
   const numericTotalCost = parseFloat(totalCost) || 0;
@@ -73,10 +99,15 @@ export const AddFuelModal: React.FC<AddFuelModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (numericTravelKm <= 0 || numericPerLiterCost <= 0 || numericTotalCost <= 0) {
-      setError('Please enter valid positive values for Travel KM, Price, and Total Cost.');
+      setError(
+        lang === 'bn'
+          ? 'অনুগ্রহ করে দূরত্ব, প্রতি লিটার মূল্য এবং মোট খরচের সঠিক সংখ্যা দিন।'
+          : 'Please enter valid positive values for Distance, Price per Liter, and Total Cost.'
+      );
       return;
     }
 
+    const parsedOdo = parseFloat(odometerKm);
     const payload = {
       date: date || new Date().toISOString().split('T')[0],
       travelKm: numericTravelKm,
@@ -84,8 +115,8 @@ export const AddFuelModal: React.FC<AddFuelModalProps> = ({
       totalCost: numericTotalCost,
       liters: litersFilled,
       efficiency: calculatedMileage,
-      fuelGrade: editItem?.fuelGrade || 'Fuel Log',
-      odometerKm: parseFloat(odometerKm) || undefined,
+      fuelGrade: fuelGrade || 'Octane 95',
+      odometerKm: !isNaN(parsedOdo) && parsedOdo > 0 ? parsedOdo : undefined,
       notes: notes.trim() || undefined
     };
 
@@ -101,188 +132,252 @@ export const AddFuelModal: React.FC<AddFuelModalProps> = ({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            initial={{ opacity: 0, scale: 0.96, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 350 }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ duration: 0.18 }}
             className="relative w-full max-w-lg m3-card bg-white dark:bg-[#121214] p-6 shadow-2xl border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white max-h-[90vh] overflow-y-auto"
           >
-        
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800/80 pb-4 mb-5">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#FF5200] text-white flex items-center justify-center shadow-md shadow-[#FF5200]/30">
-              <Fuel className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-lg font-black tracking-tight">{editItem ? 'Edit Fuel Log' : t.addFuelTitle}</h3>
-              <p className="text-xs text-slate-500 dark:text-zinc-400">{editItem ? 'Update your recorded fill-up.' : t.addFuelDesc}</p>
-            </div>
-          </div>
-
-          <button
-            onClick={onClose}
-            className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 transition"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {error && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-semibold">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          
-          {/* Grid Inputs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            
-            {/* Travel Distance KM */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 dark:text-zinc-400 uppercase tracking-wider mb-1">
-                Distance Traveled (KM)
-              </label>
-              <div className="relative">
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder="350"
-                  value={travelKm}
-                  onChange={(e) => setTravelKm(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-[#FF5200]"
-                  required
-                />
-                <span className="absolute right-3.5 top-2.5 text-xs text-slate-400 font-semibold">KM</span>
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-zinc-800/80 pb-4 mb-5">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-[#FF5200] text-white flex items-center justify-center">
+                  <Fuel className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base sm:text-lg font-extrabold tracking-tight">
+                    {editItem
+                      ? lang === 'bn'
+                        ? 'ফুয়েল লগ এডিট করুন'
+                        : 'Edit Fuel Log'
+                      : t.addFuelTitle}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">
+                    {editItem
+                      ? lang === 'bn'
+                        ? 'সংরক্ষিত ফুয়েল তথ্য আপডেট করুন'
+                        : 'Update your recorded fill-up'
+                      : t.addFuelDesc}
+                  </p>
+                </div>
               </div>
+
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label={t.cancel}
+                className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
 
-            {/* Per Liter Cost in BDT */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 dark:text-zinc-400 uppercase tracking-wider mb-1">
-                Per Liter Price (৳)
-              </label>
-              <div className="relative">
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder="145"
-                  value={perLiterCost}
-                  onChange={(e) => setPerLiterCost(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-[#FF5200]"
-                  required
-                />
-                <span className="absolute right-3.5 top-2.5 text-xs text-slate-400 font-semibold">৳/L</span>
+            {error && (
+              <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-semibold">
+                {error}
               </div>
-            </div>
+            )}
 
-            {/* Total Cost in BDT */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 dark:text-zinc-400 uppercase tracking-wider mb-1">
-                Total Expense (৳)
-              </label>
-              <div className="relative">
-                <input
-                  type="number"
-                  step="1"
-                  placeholder="5075"
-                  value={totalCost}
-                  onChange={(e) => setTotalCost(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-[#FF5200]"
-                  required
-                />
-                <span className="absolute right-3.5 top-2.5 text-xs text-slate-400 font-semibold">BDT ৳</span>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {/* Fuel Grade Selector */}
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-zinc-400 mb-1.5">
+                  {t.fuelGrade}
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {FUEL_GRADES.map((grade) => (
+                    <button
+                      key={grade}
+                      type="button"
+                      onClick={() => setFuelGrade(grade)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap ${
+                        fuelGrade === grade
+                          ? 'bg-[#FF5200] text-white'
+                          : 'bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800 hover:border-[#FF5200]/40'
+                      }`}
+                    >
+                      {getGradeLabel(grade)}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
 
-            {/* Odometer Reading KM */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 dark:text-zinc-400 uppercase tracking-wider mb-1">
-                Odometer Reading (KM)
-              </label>
-              <div className="relative">
-                <input
-                  type="number"
-                  placeholder="42850"
-                  value={odometerKm}
-                  onChange={(e) => {
-                    setOdometerKm(e.target.value);
-                    setIsManualOdometer(true);
-                  }}
-                  className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#FF5200]"
-                />
-                <span className="absolute right-3.5 top-2.5 text-xs text-slate-400 font-semibold">KM</span>
+              {/* Grid Inputs */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-zinc-400 mb-1.5">
+                    {t.distance} ({t.km})
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      placeholder="350"
+                      value={travelKm}
+                      onChange={(e) => {
+                        setTravelKm(e.target.value);
+                        setError('');
+                      }}
+                      className="w-full px-3.5 py-2.5 pr-12 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-bold font-mono-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#FF5200]"
+                      required
+                    />
+                    <span className="absolute right-3.5 top-2.5 text-xs text-slate-400 font-semibold">
+                      {t.km}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-zinc-400 mb-1.5">
+                    {t.pricePerLiter} ({t.bdtSymbol})
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      placeholder="145"
+                      value={perLiterCost}
+                      onChange={(e) => {
+                        setPerLiterCost(e.target.value);
+                        setError('');
+                      }}
+                      className="w-full px-3.5 py-2.5 pr-12 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-bold font-mono-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#FF5200]"
+                      required
+                    />
+                    <span className="absolute right-3.5 top-2.5 text-xs text-slate-400 font-semibold">
+                      {t.bdtSymbol}/L
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-zinc-400 mb-1.5">
+                    {t.totalCost} ({t.bdtSymbol})
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      step="1"
+                      min="0"
+                      placeholder="1450"
+                      value={totalCost}
+                      onChange={(e) => {
+                        setTotalCost(e.target.value);
+                        setError('');
+                      }}
+                      className="w-full px-3.5 py-2.5 pr-16 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-bold font-mono-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#FF5200]"
+                      required
+                    />
+                    <span className="absolute right-3.5 top-2.5 text-xs text-slate-400 font-semibold">
+                      BDT {t.bdtSymbol}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-zinc-400 mb-1.5">
+                    {t.odometer}
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="15000"
+                      value={odometerKm}
+                      onChange={(e) => {
+                        setOdometerKm(e.target.value);
+                        setIsManualOdometer(true);
+                      }}
+                      className="w-full px-3.5 py-2.5 pr-12 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs font-bold font-mono-nums text-slate-900 dark:text-white focus:outline-none focus:border-[#FF5200]"
+                    />
+                    <span className="absolute right-3.5 top-2.5 text-xs text-slate-400 font-semibold">
+                      {t.km}
+                    </span>
+                  </div>
+                </div>
               </div>
-            </div>
 
-          </div>
+              {/* Real-Time Calculated Outputs */}
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-900/90 border border-slate-200/80 dark:border-zinc-800/80 grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">
+                    {t.liters}
+                  </p>
+                  <p className="text-lg font-extrabold font-mono-nums text-slate-900 dark:text-white mt-0.5">
+                    {litersFilled > 0 ? litersFilled.toFixed(2) : '0.00'}{' '}
+                    <span className="text-xs font-sans text-slate-400">L</span>
+                  </p>
+                </div>
 
-          {/* Real-Time Calculated Outputs */}
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-900/90 border border-slate-200/80 dark:border-zinc-800/80 grid grid-cols-2 gap-4">
-            <div>
-              <p className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 uppercase">
-                Calculated Liters
-              </p>
-              <p className="text-lg font-black text-slate-900 dark:text-white mt-0.5">
-                {litersFilled > 0 ? litersFilled.toFixed(2) : '0.00'} <span className="text-xs text-slate-400">L</span>
-              </p>
-              <p className="text-[10px] text-slate-400 mt-0.5">(Total Cost / Price Per Liter)</p>
-            </div>
+                <div>
+                  <p className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">
+                    {t.efficiency}
+                  </p>
+                  <p className="text-lg font-extrabold font-mono-nums text-[#FF5200] mt-0.5">
+                    {calculatedMileage > 0 ? calculatedMileage.toFixed(1) : '0.0'}{' '}
+                    <span className="text-xs font-sans">{t.kmPerLiter}</span>
+                  </p>
+                </div>
+              </div>
 
-            <div>
-              <p className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 uppercase">
-                Calculated Efficiency
-              </p>
-              <p className="text-lg font-black text-[#FF5200] mt-0.5">
-                {calculatedMileage > 0 ? calculatedMileage.toFixed(1) : '0.0'} <span className="text-xs">KM/L</span>
-              </p>
-              <p className="text-[10px] text-slate-400 mt-0.5">(Distance Traveled / Liters)</p>
-            </div>
-          </div>
+              {/* Date & Notes */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-zinc-400 mb-1.5">
+                    {t.date}
+                  </label>
+                  <input
+                    type="date"
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#FF5200]"
+                    required
+                  />
+                </div>
 
-          {/* Date & Notes */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 dark:text-zinc-400 uppercase tracking-wider mb-1">
-                Log Date
-              </label>
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#FF5200]"
-                required
-              />
-            </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-zinc-400 mb-1.5">
+                    {t.notes}
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={500}
+                    placeholder={
+                      lang === 'bn' ? 'যেমন: হাইওয়ে ট্রিপ, ফুল ট্যাংক' : 'e.g. Highway cruise, Full tank'
+                    }
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#FF5200]"
+                  />
+                </div>
+              </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-slate-600 dark:text-zinc-400 uppercase tracking-wider mb-1">
-                Notes (Optional)
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. Highway cruise, Full Tank"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#FF5200]"
-              />
-            </div>
-          </div>
-
-          {/* Submit */}
-          <button
-            type="submit"
-            className="w-full py-3.5 rounded-full bg-[#FF5200] hover:bg-[#E04800] text-white font-bold text-xs tracking-wide shadow-lg shadow-[#FF5200]/30 transition flex items-center justify-center gap-2 mt-2"
-          >
-            <Fuel className="w-4 h-4" />
-            <span>Save Fuel Fill-Up Log</span>
-          </button>
-
-        </form>
-
+              {/* Submit */}
+              <button
+                type="submit"
+                className="w-full py-3.5 rounded-full bg-[#FF5200] hover:bg-[#E04800] text-white font-bold text-xs tracking-wide shadow-lg shadow-[#FF5200]/25 transition flex items-center justify-center gap-2 mt-2"
+              >
+                <Fuel className="w-4 h-4" />
+                <span>
+                  {editItem
+                    ? lang === 'bn'
+                      ? 'ফুয়েল লগ আপডেট করুন'
+                      : 'Update Fuel Log'
+                    : lang === 'bn'
+                    ? 'ফুয়েল লগ সেভ করুন'
+                    : 'Save Fuel Fill-Up Log'}
+                </span>
+              </button>
+            </form>
           </motion.div>
         </div>
       )}

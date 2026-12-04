@@ -48,6 +48,15 @@ export const RecordPartChangeModal: React.FC<RecordPartChangeModalProps> = ({
     }
   }, [isOpen, part, currentOdometer]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!part) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -78,12 +87,17 @@ export const RecordPartChangeModal: React.FC<RecordPartChangeModalProps> = ({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+            initial={{ opacity: 0, scale: 0.96, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
+            exit={{ opacity: 0, scale: 0.96, y: 10 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
             className="w-full max-w-md bg-white dark:bg-[#121214] rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-zinc-800 text-slate-900 dark:text-white my-8"
           >
             {/* Header */}

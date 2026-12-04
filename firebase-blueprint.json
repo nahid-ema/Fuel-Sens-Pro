@@ -5,68 +5,105 @@
       "description": "Fuel fill-up logs tracked by vehicle drivers",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "userId": { "type": "string" },
-        "date": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 20 },
         "travelKm": { "type": "number" },
         "perLiterCost": { "type": "number" },
         "totalCost": { "type": "number" },
         "liters": { "type": "number" },
         "efficiency": { "type": "number" },
-        "fuelGrade": { "type": "string" },
+        "fuelGrade": { "type": "string", "maxLength": 60 },
         "odometerKm": { "type": "number" },
-        "notes": { "type": "string" },
-        "createdAt": { "type": "string" }
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "date", "travelKm", "perLiterCost", "totalCost", "liters", "efficiency"]
+      "required": ["id", "userId", "date", "travelKm", "perLiterCost", "totalCost", "liters", "efficiency", "fuelGrade"]
     },
     "maintenanceLogs": {
       "title": "Maintenance Log",
       "description": "Vehicle service and repair logs",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "userId": { "type": "string" },
-        "serviceTitle": { "type": "string" },
-        "date": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "serviceTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "date": { "type": "string", "maxLength": 20 },
         "odometerKm": { "type": "number" },
         "totalCost": { "type": "number" },
-        "category": { "type": "string" },
-        "notes": { "type": "string" },
-        "createdAt": { "type": "string" }
+        "category": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "serviceTitle", "date", "odometerKm", "totalCost"]
+      "required": ["id", "userId", "serviceTitle", "date", "odometerKm", "totalCost"]
     },
     "partSchedules": {
       "title": "Part Schedule",
       "description": "Specific vehicle part replacement and change interval schedules",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
-        "userId": { "type": "string" },
-        "partName": { "type": "string" },
-        "category": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "partName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 60 },
         "intervalKm": { "type": "number" },
         "intervalMonths": { "type": "number" },
         "lastChangedKm": { "type": "number" },
-        "lastChangedDate": { "type": "string" },
-        "recommendedBrand": { "type": "string" },
-        "notes": { "type": "string" },
-        "createdAt": { "type": "string" }
+        "lastChangedDate": { "type": "string", "maxLength": 20 },
+        "recommendedBrand": { "type": "string", "maxLength": 160 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "partName", "intervalKm", "lastChangedKm", "lastChangedDate"]
+      "required": ["id", "userId", "partName", "category", "intervalKm", "lastChangedKm", "lastChangedDate"]
     },
     "users": {
       "title": "User Profile",
       "description": "Registered user accounts",
       "type": "object",
       "properties": {
-        "uid": { "type": "string" },
-        "email": { "type": "string" },
-        "name": { "type": "string" },
-        "createdAt": { "type": "string" }
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 254 },
+        "name": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email"]
+    },
+    "userSettings": {
+      "title": "User Settings",
+      "description": "Per-user odometer and service target preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "customServiceTarget": { "type": "number" },
+        "customCurrentOdometer": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/users" },
+      "description": "Private user account profiles"
+    },
+    "/userSettings/{userId}": {
+      "schema": { "$ref": "#/entities/userSettings" },
+      "description": "Per-user odometer and next service target overrides"
+    },
+    "/fuelLogs/{logId}": {
+      "schema": { "$ref": "#/entities/fuelLogs" },
+      "description": "Fuel fill-up records owned by a user"
+    },
+    "/maintenanceLogs/{logId}": {
+      "schema": { "$ref": "#/entities/maintenanceLogs" },
+      "description": "Maintenance and repair logs owned by a user"
+    },
+    "/partSchedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/partSchedules" },
+      "description": "Interval-based part replacement schedules owned by a user"
     }
   }
 }
